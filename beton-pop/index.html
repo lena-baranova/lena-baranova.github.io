@@ -138,246 +138,303 @@
 
 <script>
 /* ============================================================
-   SHAPE KIT — small building parts. The future "constructor"
-   will reuse these same parts, so each one only knows how to
-   draw itself at a given position and size.
+   ISO KIT — buildings are made of 3D blocks (boxes and drums)
+   drawn in isometric view. Every face and every window is a
+   separate paintable part. The future "constructor" will place
+   these same blocks, so the engine knows nothing about specific
+   buildings.
    ============================================================ */
-const CONCRETE = "#c9c6bf";
+const CONCRETE = "#c9c6bf", ROOF = "#dedbd4", GLASS = "#6f6c66", DARK = "#4a4844", SKY = "#ecebe6", GROUND = "#a9a59d";
+const S = 10, C = 0.8660254;
+const iso = (x,y,z) => [(x-y)*C*S, (x+y)*0.5*S - z*S];
+const pts = a => a.map(p => p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
 let uid = 0;
-const P = (tag, attrs) => {             // paintable part
-  const id = "p" + (uid++);
-  const a = Object.entries(attrs).map(([k,v]) => `${k}="${v}"`).join(" ");
-  return `<${tag} class="paint" data-id="${id}" ${a}/>`;
-};
-const rect  = (x,y,w,h,fill) => P("rect",{x,y,width:w,height:h,fill:fill||CONCRETE});
-const poly  = (pts,fill) => P("polygon",{points:pts.map(p=>p.join(",")).join(" "),fill:fill||CONCRETE});
-const circ  = (cx,cy,r,fill) => P("circle",{cx,cy,r,fill:fill||CONCRETE});
-const shade = (x,y,w,h,o=.28) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#000" opacity="${o}" pointer-events="none"/>`;
-const shadePoly = (pts,o=.28) => `<polygon points="${pts.map(p=>p.join(",")).join(" ")}" fill="#000" opacity="${o}" pointer-events="none"/>`;
-const hex = (cx,cy,r) => [0,1,2,3,4,5].map(i => { const a = Math.PI/180*(60*i-30); return [+(cx+r*Math.cos(a)).toFixed(1), +(cy+r*Math.sin(a)).toFixed(1)]; });
-const DARK = "#5b5853", GLASS = "#8f8c86", SKY = "#ecebe6";
+const paint = (pp, fill, extra="") => `<polygon class="paint" data-id="p${uid++}" points="${pts(pp)}" fill="${fill}" ${extra}/>`;
+const shadeP = (pp, o) => `<polygon points="${pts(pp)}" fill="#000" opacity="${o}" stroke="none" pointer-events="none"/>`;
 
-/* backdrop shared by all buildings: sky, sun, ground */
-const backdrop = () =>
-  rect(0,0,400,500,SKY) + circ(352,44,28,"#e2e0da") + rect(0,452,400,48,"#a9a59d");
+/* windows on a face: face(u,v) maps face-local coords to 3D */
+function windows(face, len, h, o){
+  if(!o) return "";
+  const [cols, rows] = o.grid, m = o.m ?? 0.6, fw = o.fw ?? 0.62, fh = o.fh ?? 0.55;
+  const cw = (len-2*m)/cols, rh = (h-2*m)/rows;
+  let s = "";
+  for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+    if(o.skip && o.skip(c,r)) continue;
+    const u0 = m + c*cw + cw*(1-fw)/2, u1 = u0 + cw*fw;
+    const v0 = m + r*rh + rh*(1-fh)/2, v1 = v0 + rh*fh;
+    const q = [face(u0,v0),face(u1,v0),face(u1,v1),face(u0,v1)];
+    s += paint(q, o.fill || GLASS, 'stroke-width="1"');
+    const vt = v1 - (v1-v0)*0.28;
+    s += shadeP([face(u0,vt),face(u1,vt),face(u1,v1),face(u0,v1)], .35);           // inset shadow
+    if(o.mullion){ const um=(u0+u1)/2; s += `<line x1="${face(um,v0)[0].toFixed(1)}" y1="${face(um,v0)[1].toFixed(1)}" x2="${face(um,v1)[0].toFixed(1)}" y2="${face(um,v1)[1].toFixed(1)}" stroke-width="1" pointer-events="none"/>`; }
+  }
+  return s;
+}
+
+function drawBox(b){
+  const {x,y,z,w,d,h} = b, X=x+w, Y=y+d, Z=z+h;
+  const top   = [iso(x,y,Z),iso(X,y,Z),iso(X,Y,Z),iso(x,Y,Z)];
+  const left  = [iso(x,Y,z),iso(X,Y,z),iso(X,Y,Z),iso(x,Y,Z)];
+  const right = [iso(X,Y,z),iso(X,y,z),iso(X,y,Z),iso(X,Y,Z)];
+  const f = b.fill || CONCRETE;
+  let s = "";
+  s += paint(left, f) + windows((u,v)=>iso(x+u,Y,z+v), w, h, b.L) + shadeP(left,.12);
+  s += paint(right, f) + windows((u,v)=>iso(X,Y-u,z+v), d, h, b.R) + shadeP(right,.32);
+  s += paint(top, b.top || ROOF);
+  return s;
+}
+
+function drawCyl(c){
+  const [cx,cy0] = iso(c.cx,c.cy,c.z), cy1 = cy0 - c.h*S, rx = c.r*S*1.2247, ry = c.r*S*0.7071;
+  const body = `M${cx-rx},${cy1} L${cx-rx},${cy0} A${rx},${ry} 0 0 0 ${cx+rx},${cy0} L${cx+rx},${cy1} A${rx},${ry} 0 0 1 ${cx-rx},${cy1}Z`;
+  let s = `<path class="paint" data-id="p${uid++}" d="${body}" fill="${c.fill||CONCRETE}"/>`;
+  s += `<path d="${body}" fill="url(#cylShade)" stroke="none" pointer-events="none"/>`;
+  if(c.ribs) for(let k=1;k<c.ribs;k++){ const t = Math.cos(Math.PI*k/c.ribs); const xx = cx - rx*t, yy = Math.sqrt(Math.max(0,1-t*t))*ry;
+    s += `<line x1="${xx.toFixed(1)}" y1="${(cy1+yy).toFixed(1)}" x2="${xx.toFixed(1)}" y2="${(cy0+yy).toFixed(1)}" stroke-width="1" pointer-events="none"/>`; }
+  if(c.cap !== false) s += `<ellipse class="paint" data-id="p${uid++}" cx="${cx}" cy="${cy1}" rx="${rx}" ry="${ry}" fill="${c.top||ROOF}"/>`;
+  return s;
+}
+
+/* painter's sort: back blocks first */
+function inFront(a,b){
+  if(a.x >= b.x+b.w) return true;  if(b.x >= a.x+a.w) return false;
+  if(a.y >= b.y+b.d) return true;  if(b.y >= a.y+a.d) return false;
+  if(a.z >= b.z+b.h) return true;  if(b.z >= a.z+a.h) return false;
+  return (a.x+a.y+a.z) > (b.x+b.y+b.z);
+}
+function bounds(it){ const xs=[],ys=[]; for(const X of [it.x,it.x+it.w]) for(const Y of [it.y,it.y+it.d]) for(const Z of [it.z,it.z+it.h]){ const p=iso(X,Y,Z); xs.push(p[0]); ys.push(p[1]); }
+  return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]; }
+function sortItems(items){
+  items.forEach(it=>{ it.bb = bounds(it); it.behind = []; });
+  for(let i=0;i<items.length;i++) for(let j=i+1;j<items.length;j++){
+    const a=items[i], b=items[j];
+    if(a.bb[2]<=b.bb[0]||b.bb[2]<=a.bb[0]||a.bb[3]<=b.bb[1]||b.bb[3]<=a.bb[1]) continue;
+    if(inFront(a,b)) a.behind.push(b); else b.behind.push(a);
+  }
+  const out=[], seen=new Set();
+  const visit = it => { if(seen.has(it)) return; seen.add(it); it.behind.forEach(visit); out.push(it); };
+  items.forEach(visit);
+  return out;
+}
+
+/* a scene collects blocks, then renders them with ground and sky */
+function Scene(){
+  const items = [];
+  const api = {
+    box(x,y,z,w,d,h,o={}){ items.push({kind:"box",x,y,z,w,d,h,...o}); return api; },
+    cyl(cx,cy,z,r,h,o={}){ items.push({kind:"cyl",cx,cy,z,r,h,x:cx-r,y:cy-r,w:2*r,d:2*r,...o}); return api; },
+    render(){
+      uid = 0;
+      let minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9, gx0=1e9,gy0=1e9,gx1=-1e9,gy1=-1e9;
+      items.forEach(it=>{ const b=bounds(it); minX=Math.min(minX,b[0]); minY=Math.min(minY,b[1]); maxX=Math.max(maxX,b[2]); maxY=Math.max(maxY,b[3]);
+        gx0=Math.min(gx0,it.x); gy0=Math.min(gy0,it.y); gx1=Math.max(gx1,it.x+it.w); gy1=Math.max(gy1,it.y+it.d); });
+      const pad=2.5; gx0-=pad; gy0-=pad; gx1+=pad; gy1+=pad;
+      const g = [iso(gx0,gy0,0),iso(gx1,gy0,0),iso(gx1,gy1,0),iso(gx0,gy1,0)];
+      g.forEach(p=>{ minX=Math.min(minX,p[0]); maxX=Math.max(maxX,p[0]); maxY=Math.max(maxY,p[1]); });
+      // fit into a 4:5 frame
+      let vw = maxX-minX+40, vh = maxY-minY+60;
+      if(vw/vh > .8) vh = vw/.8; else vw = vh*.8;
+      const vx = (minX+maxX)/2 - vw/2, vy = (minY+maxY)/2 - vh/2 - 6;
+      let s = `<rect class="paint" data-bg="1" data-id="p${uid++}" x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="${SKY}"/>`;
+      s += `<circle class="paint" data-id="p${uid++}" cx="${vx+vw*.82}" cy="${vy+vh*.12}" r="${vw*.07}" fill="#e2e0da"/>`;
+      s += paint(g, GROUND, 'data-bg="1"');
+      // soft shadow of everything on the ground
+      items.forEach(it=>{ const k=it.z*0.0; const sh=[iso(it.x+.6,it.y-.2,0),iso(it.x+it.w+1.6,it.y-.2,0),iso(it.x+it.w+1.6,it.y+it.d+.8,0),iso(it.x+.6,it.y+it.d+.8,0)]; if(it.z<1) s += shadeP(sh,.1); });
+      sortItems(items).forEach(it => s += it.kind==="cyl" ? drawCyl(it) : drawBox(it));
+      return {svg:s, vb:[vx,vy,vw,vh]};
+    }
+  };
+  return api;
+}
 
 /* ============================================================
-   BUILDINGS — each is a function returning SVG parts.
-   Add a new one by adding an entry to this list.
+   BUILDINGS — each builds a Scene. Add a new one to the list.
    ============================================================ */
 const BUILDINGS = [
 {
-  name:"The Hive", note:"Honeycomb balconies",
-  draw(){
-    let s = backdrop();
-    s += rect(80,414,240,38,DARK);                                 // open ground floor
-    s += rect(70,70,260,340) + shade(300,70,30,340,.18);          // slab
-    s += rect(60,58,280,16,"#b9b5ad");                             // roof lip
-    const r=25;
-    for(let row=0; row<8; row++){
-      for(let col=0; col<5; col++){
-        const cx = 98 + col*45 + (row%2 ? 22.5 : 0), cy = 102 + row*38;
-        if(cx>310) continue;
-        s += poly(hex(cx,cy,r));                                    // balcony cell
-        s += poly(hex(cx,cy,r*.58), DARK);                          // opening
-        s += shadePoly(hex(cx,cy+3,r*.58).map(p=>[p[0],Math.min(p[1],cy+r*.58)]),.12);
-      }
+  name:"The Hive", note:"Egg-crate balconies on stilts",
+  build(){
+    const s = Scene();
+    for(let i=0;i<6;i++) s.box(1+i*4.6,6,0,1.4,1.4,4);                               // pilotis
+    s.box(0,0,4,26,8,26,{R:{grid:[3,8]}});                                         // slab
+    for(let r=0;r<7;r++) for(let c=0;c<6;c++){
+      const x = .8 + c*4.2 + (r%2?2.1:0); if(x+3.2>26) continue;
+      s.box(x,8,7.4+r*3.2,3.2,1.8,2.8,{L:{grid:[1,1],m:.45,fw:.8,fh:.75}});         // balcony pods
     }
-    for(let i=0;i<6;i++){ s += rect(86+i*44,410,14,42); s += shade(96+i*44,410,4,42,.2); } // pilotis
-    s += rect(70,404,260,10,"#b9b5ad");
+    s.box(-1,-1,30,28,10,1.2);                                                     // roof lip
+    s.box(3,2,31.2,6,4,3,{R:{grid:[2,1]}});                                        // lift house
+    s.box(16,2,31.2,3,3,5);                                                        // chimney
     return s;
   }
 },
 {
   name:"Cantilever", note:"Boxes that refuse gravity",
-  draw(){
-    let s = backdrop();
-    s += rect(170,40,60,412) + shade(214,40,16,412,.2);            // core
-    const boxes = [[118,72,124],[170,122,150],[96,174,140],[160,228,150],[110,282,130],[180,336,120],[130,390,140]];
-    boxes.forEach(([x,y,w],i)=>{
-      s += rect(x,y,w,44);                                          // box
-      s += rect(x+10,y+12,w-20,18,GLASS);                           // window strip
-      for(let k=1;k<Math.floor((w-20)/26);k++) s += `<line x1="${x+10+k*26}" y1="${y+12}" x2="${x+10+k*26}" y2="${y+30}" stroke="#111" stroke-width="2" pointer-events="none"/>`;
-      s += shade(x,y+44,w,8,.22);                                   // shadow under box
+  build(){
+    const s = Scene();
+    const lv = [[-7,0],[0,-6],[-5,0],[0,-7],[-8,0],[0,-5]];
+    let z = 0;
+    s.box(0,0,0,7,7,5,{L:{grid:[1,1],fw:.5,fh:.8}});
+    z = 5;
+    lv.forEach(([ox,oy],i)=>{
+      const x = ox<0 ? ox : 0, w = 7 + Math.abs(ox), y = oy<0? oy : 0, d = 7 + Math.abs(oy);
+      s.box(x,y,z,w,d,4.4,{L:{grid:[Math.round(w/2.2),1],fh:.5}, R:{grid:[Math.round(d/2.2),1],fh:.5}});
+      s.box(1,1,z+4.4,5,5,1.6,{fill:DARK});                                            // gap core
+      z += 6;
     });
-    s += rect(150,30,100,14,"#b9b5ad");
+    s.box(1,1,z,5,5,3,{R:{grid:[2,1]}});
     return s;
   }
 },
 {
   name:"The Rib", note:"Vertical fins, deep shadows",
-  draw(){
-    let s = backdrop();
-    s += rect(56,96,288,300) ;                                     // body
-    for(let i=0;i<11;i++){
-      const x = 64 + i*26;
-      s += rect(x+8,110,14,272,DARK);                               // recessed glass
-    }
-    for(let i=0;i<12;i++){
-      const x = 60 + i*26;
-      s += rect(x,104,10,284);                                      // fin
-      s += shade(x+7,104,3,284,.25);
-    }
-    s += rect(40,64,320,40) + shade(40,96,320,8,.25);              // heavy cornice
-    s += rect(52,40,120,24,"#b9b5ad");                             // roof box
-    s += rect(80,388,240,64);                                      // podium
-    s += rect(170,404,60,48,DARK);                                 // entrance
-    s += rect(96,404,56,24,GLASS) + rect(248,404,56,24,GLASS);
+  build(){
+    const s = Scene();
+    s.box(0,0,0,30,12,5,{L:{grid:[6,1],fh:.7}, R:{grid:[2,1],fh:.7}});           // podium
+    s.box(2,1,5,26,9,22,{L:{grid:[12,9],m:.2,fw:.5,fh:.7}, R:{grid:[4,9],fh:.6}});
+    for(let i=0;i<13;i++) s.box(2+i*2.08,10,5,.7,1.6,22);                          // fins
+    s.box(1,0,27,28,12,3,{L:{grid:[1,1],fw:.96,fh:.25,fill:DARK}});                 // cornice
+    s.box(6,3,30,8,5,3,{R:{grid:[2,1]}});
     return s;
   }
 },
 {
-  name:"Upside Down", note:"Inverted ziggurat",
-  draw(){
-    let s = backdrop();
-    const steps = [[176,48],[148,104],[120,160],[92,216],[64,272]];  // [x, width-half from centre]
-    let y = 340;
-    s += rect(180,y,40,112) + shade(208,y,12,112,.2);              // stem
-    s += rect(140,440,120,12,"#b9b5ad");
-    steps.forEach(([x],i)=>{
-      const yy = 300 - i*50, w = 400-2*x;
-      s += rect(x,yy,w,46);                                         // band
-      s += rect(x+12,yy+14,w-24,14,GLASS);                          // ribbon window
-      s += shade(x,yy+46,w,6,.25);
+  name:"Upside Down", note:"Inverted ziggurat on a stem",
+  build(){
+    const s = Scene();
+    s.box(8,8,0,6,6,10,{L:{grid:[1,3],fw:.5}});                                     // stem
+    [[7,4],[5,4],[3,4],[1,4],[-1,4]].forEach(([o,h],i)=>{
+      const z = 10 + i*4, w = 22-2*o;
+      s.box(o,o,z,w,w,h,{L:{grid:[1,1],fw:.92,fh:.4}, R:{grid:[1,1],fw:.92,fh:.4}});
     });
-    s += rect(54,52,292,20,"#b9b5ad");                             // roof
+    s.box(-1,-1,30,24,24,1.2);
+    s.box(6,6,31.2,4,10,2.5) ; s.box(14,8,31.2,3,3,4);
     return s;
   }
 },
 {
   name:"Panel Block", note:"Loggias for everyone",
-  draw(){
-    let s = backdrop();
-    s += rect(40,60,320,392) + shade(330,60,30,392,.15);
-    for(let row=0; row<8; row++){
-      for(let col=0; col<5; col++){
-        const x = 52 + col*60, y = 72 + row*46;
-        s += rect(x,y,52,40);                                       // panel
-        s += rect(x+8,y+6,22,20,GLASS);                             // window
-        if(col%2===row%2){ s += rect(x+2,y+24,48,14); s += shade(x+2,y+38,48,4,.25); } // loggia
-      }
-    }
-    s += rect(30,46,340,16,"#b9b5ad");
-    s += rect(170,420,60,32,DARK);
+  build(){
+    const s = Scene();
+    s.box(0,0,0,30,9,30,{L:{grid:[8,10],mullion:true}, R:{grid:[3,10]}});
+    for(let r=0;r<9;r++) for(let c=0;c<8;c++) if((r+c)%2===0) s.box(.6+c*3.6,9,3+r*2.9,2.6,1.4,1.1);   // loggias
+    s.box(-.5,-.5,30,31,10,1);
+    s.box(12,9,0,6,2,3,{L:{grid:[1,1],fw:.6,fh:.8,fill:DARK}});                     // entrance porch
     return s;
   }
 },
 {
-  name:"Mushroom", note:"A ring of zigzag rooms on one leg",
-  draw(){
-    let s = backdrop();
-    s += poly([[186,452],[214,452],[222,300],[250,262],[150,262],[178,300]]) + shadePoly([[204,452],[214,452],[222,300],[250,262],[228,262],[208,300]],.18); // leg
-    s += P("ellipse",{cx:200,cy:262,rx:118,ry:16,fill:CONCRETE});                          // disk
-    for(let t=0;t<4;t++){
-      const y = 222 - t*42, hw = 106 + t*30, n = 6 + t*2, w = 2*hw/n;
-      s += rect(200-hw,y,2*hw,34);                                                    // floor band
-      for(let k=0;k<n;k++){
-        const x = 200-hw+k*w;
-        s += rect(x+w*.2,y+8,w*.6,16,DARK);                                           // window
-        s += poly([[x,y],[x+w/2,y-8],[x+w,y]]);                                      // tooth
-        s += shade(x+w*.55,y+8,w*.25,16,.15);
+  name:"Mushroom", note:"A ring of rooms on one leg",
+  build(){
+    const s = Scene();
+    s.cyl(12,12,0,2.6,16);                                                            // leg
+    s.cyl(12,12,16,10,1.2);                                                         // disk
+    [[5,8],[3,12],[1,16],[-1,20]].forEach(([o,n],t)=>{
+      const z = 17.2 + t*4, w = 24-2*o;
+      s.box(o,o,z,w,w,3.6,{L:{grid:[Math.round(w/2.6),1],fh:.55}, R:{grid:[Math.round(w/2.6),1],fh:.55}});
+      for(let k=0;k*3+3<=w;k++){                                                    // zigzag rooms
+        if(k%2) continue;
+        s.box(o+k*3,o+w,z,2.6,1.4,3.6,{L:{grid:[1,1],fw:.6,fh:.5}});
+        s.box(o+w,o+w-3-k*3,z,1.4,2.6,3.6,{R:{grid:[1,1],fw:.6,fh:.5}});
       }
-      s += shade(200-hw,y+34,2*hw,5,.22);
-    }
+    });
+    s.box(8,8,33.2,8,8,2.4,{R:{grid:[2,1]}});
     return s;
   }
 },
 {
   name:"The Wave", note:"A slab that bends, on legs",
-  draw(){
-    let s = backdrop();
-    const f = x => 26*Math.sin((x-30)/70);
-    const band = (y0,h,fill) => { const top=[],bot=[]; for(let x=30;x<=290;x+=10){ top.push([x,+(y0+f(x)).toFixed(1)]); bot.unshift([x,+(y0+h+f(x)).toFixed(1)]); } return poly(top.concat(bot),fill); };
-    for(let i=0;i<8;i++){ const y = 110 + i*30; s += band(y,18) + band(y+18,12,DARK); }
-    [50,115,180,245].forEach(x => { const t = 350+f(x+12)+18; s += rect(x,t,24,452-t) + shade(x+18,t,6,452-t,.2); });
-    s += rect(300,50,62,402) + rect(322,70,18,360,DARK) + shade(348,50,14,402,.2);       // service tower
-    s += rect(292,40,78,14,"#b9b5ad");
+  build(){
+    const s = Scene();
+    for(let i=0;i<16;i++){
+      const y = Math.round(3*Math.sin(i/2.6)*2)/2;
+      if(i%3===0) s.box(i*2+.4,y+2,0,1.2,1.2,6);                                     // legs
+      s.box(i*2,y,6,2,6,20,{L:{grid:[1,8],m:.1,fw:.96,fh:.45}, R: i===15?{grid:[2,8]}:undefined});
+    }
+    s.box(33,-4,0,6,6,32,{L:{grid:[1,6],fw:.3}, R:{grid:[1,10],fw:.25,fh:.8,fill:DARK}});  // service tower
     return s;
   }
 },
 {
   name:"The Crown", note:"A lattice hat on a heavy body",
-  draw(){
-    let s = backdrop();
-    s += rect(100,270,200,182);                                                        // base
-    for(let r=0;r<4;r++) for(let c=0;c<5;c++){ s += rect(108+c*39,278+r*42,33,36); s += rect(116+c*39,288+r*42,17,16,GLASS); }
-    s += rect(130,180,140,90) + rect(160,196,80,58,DARK) + rect(170,206,60,38,GLASS);  // middle box with frame
-    s += shade(250,180,20,90,.2);
-    const frame = (cx,cy,r,rot) => { const sq = (rr)=>[0,1,2,3].map(i=>{const a=Math.PI/2*i+rot;return [cx+rr*Math.cos(a),cy+rr*Math.sin(a)];}); const o=sq(r), n=sq(r*.72);
-      const d = "M"+o.map(p=>p.map(v=>v.toFixed(1)).join(",")).join("L")+"Z M"+n.map(p=>p.map(v=>v.toFixed(1)).join(",")).join("L")+"Z";
-      return P("path",{d,"fill-rule":"evenodd",fill:CONCRETE}); };
-    s += frame(200,112,80,Math.PI/4) + frame(200,112,62,0) + frame(130,150,34,Math.PI/4) + frame(270,150,34,Math.PI/4) + frame(200,112,30,Math.PI/4);
-    s += rect(194,20,12,22);
+  build(){
+    const s = Scene();
+    s.box(0,0,0,20,20,14,{L:{grid:[5,4],mullion:true}, R:{grid:[5,4],mullion:true}});
+    s.box(3,3,14,14,14,8,{L:{grid:[1,1],fw:.6,fh:.65}, R:{grid:[1,1],fw:.6,fh:.65}});
+    const b = .8, x0=2, y0=2, n=16, z0=22, H=12;
+    [[x0,y0],[x0+n-b,y0],[x0,y0+n-b],[x0+n-b,y0+n-b]].forEach(([x,y])=>s.box(x,y,z0,b,b,H));   // posts
+    [z0+H/2-b/2, z0+H-b].forEach(z=>{                                                 // beams
+      s.box(x0+b,y0,z,n-2*b,b,b); s.box(x0+b,y0+n-b,z,n-2*b,b,b);
+      s.box(x0,y0+b,z,b,n-2*b,b); s.box(x0+n-b,y0+b,z,b,n-2*b,b);
+    });
+    s.box(8,8,z0,4,4,6,{L:{grid:[1,1]}}); s.box(9.5,9.5,z0+6,1,1,9);               // inner cube + spire
     return s;
   }
 },
 {
   name:"Twin Shafts", note:"Vertical slabs and dark slots",
-  draw(){
-    let s = backdrop();
-    [[60,120,70],[140,60,90],[240,90,60],[310,150,40]].forEach(([x,y,w],i)=>{
-      s += rect(x,y,w,452-y);                                                          // shaft
-      s += shade(x+w-12,y,12,452-y,.16);
-      s += rect(x+w/2-4,y+20,8,452-y-60,DARK);                                         // slot
-      s += rect(x+6,y-14,14,14);                                                       // notch on top
+  build(){
+    const s = Scene();
+    s.box(-2,-2,0,30,22,3,{L:{grid:[6,1],fh:.6}});                                  // plinth
+    [[0,0,8,14,30],[10,2,7,12,38],[19,0,7,16,26]].forEach(([x,y,w,d,h],i)=>{
+      s.box(x,y,3,w,d,h,{L:{grid:[1,1],fw:.12,fh:.95,fill:DARK}, R:{grid:[1,1],fw:.08,fh:.95,fill:DARK}});
+      s.box(x+1,y+1,3+h,2,2,2);                                                     // rooftop notch
     });
-    s += rect(40,410,320,42) + rect(170,420,60,32,DARK);                                 // plinth & door
     return s;
   }
 },
 {
-  name:"Zigzag", note:"Balconies that stick out at angles",
-  draw(){
-    let s = backdrop();
-    s += rect(150,40,100,412) + shade(232,40,18,412,.18);
-    for(let i=0;i<9;i++) s += rect(170,54+i*44,24,20,GLASS) + rect(206,54+i*44,24,20,GLASS);
-    for(let i=0;i<5;i++){
-      const y = 70 + i*76;
-      s += poly([[150,y],[86,y+18],[86,y+58],[150,y+46]]) + poly([[140,y+12],[96,y+25],[96,y+40],[140,y+30]],DARK);  // left box
-      const y2 = y + 38;
-      if(y2<400) s += poly([[250,y2],[314,y2+18],[314,y2+58],[250,y2+46]]) + poly([[260,y2+12],[304,y2+25],[304,y2+40],[260,y2+30]],DARK);
+  name:"Zigzag", note:"Balconies that stick out",
+  build(){
+    const s = Scene();
+    s.box(0,0,0,9,9,40,{L:{grid:[2,13],fw:.45}, R:{grid:[2,13],fw:.45}});
+    for(let i=0;i<6;i++){
+      const z = 3 + i*6;
+      s.box(1,9,z,6,3.5,3,{L:{grid:[2,1],fh:.45}});                                 // left balcony
+      s.box(9,1.5,z+3,3.5,6,3,{R:{grid:[2,1],fh:.45}});                              // right balcony
     }
+    s.box(2,2,40,5,5,3);
     return s;
   }
 },
 {
-  name:"The Bridges", note:"Blocks stacked like a game of Jenga",
-  draw(){
-    let s = backdrop();
-    s += rect(110,136,40,316) + rect(260,136,40,316) + shade(140,136,10,316,.2) + shade(290,136,10,316,.2);   // cores
-    const blk = (x,y,w,h) => { let o = rect(x,y,w,h) + shade(x,y+h,w,6,.22); for(let k=0;k<Math.floor(h/24);k++) o += rect(x+8,y+8+k*24,w-16,10,DARK); return o; };
-    s += blk(50,80,300,56) + blk(80,170,120,50) + blk(200,220,150,56) + blk(40,280,150,50) + blk(220,330,110,44);
+  name:"The Bridges", note:"Blocks stacked like Jenga",
+  build(){
+    const s = Scene();
+    const core = (x,y,z,h) => s.box(x,y,z,4,4,h,{R:{grid:[1,Math.max(1,Math.round(h/3))],fw:.3}});
+    core(4,10,0,8); core(22,2,0,14);
+    s.box(0,6,8,14,12,5,{L:{grid:[5,2]}, R:{grid:[4,2]}});
+    core(4,10,13,6);
+    s.box(16,0,14,14,8,5,{L:{grid:[5,2]}, R:{grid:[3,2]}});
+    s.box(0,4,17,30,10,5,{L:{grid:[10,2]}, R:{grid:[3,2]}});
+    core(22,2,19,0.01);
     return s;
   }
 },
 {
   name:"Cinema Box", note:"A patterned box floating over glass",
-  draw(){
-    let s = backdrop();
-    s += rect(80,300,250,152,DARK);                                                    // lobby
-    for(let i=0;i<6;i++) s += rect(92+i*40,312,30,140,GLASS);                          // glass panes
-    s += rect(40,140,330,160) + shade(40,300,330,10,.3);                               // floating box
-    for(let r=0;r<6;r++) for(let c=0;c<9;c++) if((r+c)%3) s += rect(52+c*26 +(r%2?13:0),152+r*24,16,14);  // relief tiles
-    s += rect(300,140,70,160,"#b9b5ad") + rect(312,152,46,136,DARK);                   // glazed tower
-    s += rect(20,432,60,20) + rect(330,432,60,20);
+  build(){
+    const s = Scene();
+    s.box(3,3,0,22,12,6,{L:{grid:[8,1],m:.2,fw:.85,fh:.9,mullion:true}, R:{grid:[4,1],m:.2,fw:.85,fh:.9}});   // glass lobby
+    s.box(0,0,6,28,17,12,{L:{grid:[9,4],fw:.45,fh:.45,fill:"#d8d5ce",skip:(c,r)=>(c+r)%3===0}, R:{grid:[5,4],fw:.45,fh:.45,fill:"#d8d5ce",skip:(c,r)=>(c+r)%3===0}});
+    s.box(28,4,0,4,9,18,{R:{grid:[1,1],fw:.7,fh:.92}});                             // glass tower
+    s.box(-4,16,0,6,4,2);
     return s;
   }
 },
 {
   name:"Corner Drum", note:"A glass cylinder on the corner",
-  draw(){
-    let s = backdrop();
-    s += rect(30,170,130,282) + rect(260,190,110,262);                                 // wings
-    for(let r=0;r<4;r++){ s += rect(44,190+r*62,100,34,GLASS); s += rect(272,206+r*60,86,30,GLASS); }
-    for(let i=0;i<4;i++){ const y = 140 + i*72;
-      s += rect(150,y,120,36) + rect(150,y+36,120,36,GLASS);                           // drum floors
-      s += P("ellipse",{cx:210,cy:y,rx:60,ry:10,fill:CONCRETE}); }
-    for(let x=165;x<270;x+=20) s += `<line x1="${x}" y1="140" x2="${x}" y2="428" stroke="#111" stroke-width="1.5" pointer-events="none" opacity=".5"/>`;
-    s += rect(150,428,120,24,DARK) + shade(240,140,30,312,.15);
+  build(){
+    const s = Scene();
+    s.box(0,0,0,22,8,24,{L:{grid:[5,5]}, R:{grid:[2,5]}});                          // back wing
+    s.box(0,8,0,8,16,20,{L:{grid:[2,4]}, R:{grid:[4,4]}});                          // side wing
+    for(let i=0;i<5;i++){                                                            // drum: concrete + glass rings
+      s.cyl(15,16,i*5,7,2.2,{cap:false});
+      s.cyl(15,16,i*5+2.2,7,2.8,{fill:GLASS,ribs:8,cap:i===4?undefined:false});
+    }
+    s.cyl(15,16,25,7.6,1);
     return s;
   }
 }
-
 ];
 
 /* ============================================================
@@ -389,21 +446,24 @@ let current = PALETTE[1], idx = 0, history = [];
 const frame = document.getElementById("frame");
 
 function store(){ const m={}; frame.querySelectorAll(".paint").forEach(e=>m[e.dataset.id]=e.getAttribute("fill")); return m; }
-const KEY = i => "betonpop:" + i;
+const KEY = i => "betonpop3d:" + i;
 
 function render(i){
-  idx = i; uid = 0; history = [];
-  const b = BUILDINGS[i];
+  idx = i; history = [];
+  const b = BUILDINGS[i], out = b.build().render(), [vx,vy,vw,vh] = out.vb;
   frame.innerHTML =
-    `<svg id="art" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" role="img" aria-label="${b.name}">
+    `<svg id="art" xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${vw} ${vh}" role="img" aria-label="${b.name}">
       <defs>
         <filter id="grain" x="0" y="0" width="100%" height="100%">
           <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7"/>
           <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.4 1.1"/>
         </filter>
+        <linearGradient id="cylShade" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stop-color="#000" stop-opacity=".08"/><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".42"/>
+        </linearGradient>
       </defs>
-      <g stroke="#111" stroke-width="2" stroke-linejoin="miter">${b.draw()}</g>
-      <rect width="400" height="500" filter="url(#grain)" opacity=".22" pointer-events="none"/>
+      <g stroke="#111" stroke-width="1.6" stroke-linejoin="round">${out.svg}</g>
+      <rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" filter="url(#grain)" opacity=".2" pointer-events="none"/>
     </svg>`;
   const saved = JSON.parse(localStorage.getItem(KEY(i)) || "null");
   if(saved) frame.querySelectorAll(".paint").forEach(e=>{ if(saved[e.dataset.id]) e.setAttribute("fill",saved[e.dataset.id]); });
@@ -439,7 +499,7 @@ document.getElementById("reset").onclick=()=>{ localStorage.removeItem(KEY(idx))
 document.getElementById("random").onclick=()=>{
   const bright = PALETTE.slice(1,14);
   frame.querySelectorAll(".paint").forEach(e=>{
-    const f=e.getAttribute("fill"); if(f===SKY||f==="#a9a59d") return;
+    const f=e.getAttribute("fill"); if(e.dataset.bg) return;
     history.push([e,f]); e.setAttribute("fill", Math.random()<.25 ? CONCRETE : bright[Math.floor(Math.random()*bright.length)]);
   });
   localStorage.setItem(KEY(idx),JSON.stringify(store()));
