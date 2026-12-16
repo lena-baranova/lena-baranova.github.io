@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BÉTON POP — colour the concrete</title>
+<meta name="description" content="A colouring game for brutalist buildings. Grey concrete in, loud colour out.">
+<meta name="theme-color" content="#c9c6bf">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --concrete:#c9c6bf; --concrete-2:#b5b1a9; --ink:#111; --paper:#ecebe6;
+    --hot:#ff4b1f; --b:4px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--concrete);
+    background-image:
+      radial-gradient(rgba(0,0,0,.07) 1px, transparent 1.4px),
+      radial-gradient(rgba(255,255,255,.18) 1px, transparent 1.6px);
+    background-size:7px 7px, 11px 11px; background-position:0 0, 3px 5px;
+    color:var(--ink); font-family:"Space Mono",ui-monospace,monospace;
+    -webkit-tap-highlight-color:transparent;
+  }
+  header{
+    border-bottom:var(--b) solid var(--ink); padding:18px 20px 14px;
+    display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:10px;
+  }
+  h1{
+    font-family:"Archivo Black",Impact,sans-serif; font-weight:400; margin:0;
+    font-size:clamp(44px,10vw,112px); line-height:.95; padding-top:.08em; letter-spacing:-.04em; text-transform:uppercase;
+  }
+  h1 span{background:var(--hot); color:var(--paper); padding:0 .08em; display:inline-block; transform:rotate(-2deg)}
+  .tag{max-width:340px; font-size:14px; line-height:1.35; margin:0; text-transform:uppercase}
+  main{display:grid; grid-template-columns:220px minmax(0,1fr) 240px; min-height:calc(100vh - 150px)}
+  @media (max-width:960px){ main{grid-template-columns:minmax(0,1fr)} .stage{padding:14px 18px 22px} .frame{box-shadow:8px 8px 0 var(--ink)} }
+
+  /* building list */
+  .blocks{border-right:var(--b) solid var(--ink); padding:0}
+  .blocks h2,.tools h2{
+    font-family:"Archivo Black",sans-serif; font-weight:400; font-size:15px; margin:0; padding:10px 14px;
+    border-bottom:var(--b) solid var(--ink); background:var(--ink); color:var(--concrete); letter-spacing:.06em
+  }
+  .blocks ol{list-style:none; margin:0; padding:0}
+  .blocks button{
+    all:unset; cursor:pointer; display:flex; gap:10px; align-items:center; width:100%; box-sizing:border-box;
+    padding:12px 14px; border-bottom:2px solid var(--ink); font-weight:700; text-transform:uppercase; font-size:14px;
+  }
+  .blocks button .n{font-family:"Archivo Black"; font-size:22px; width:34px}
+  .blocks button[aria-current="true"]{background:var(--ink); color:var(--hot)}
+  .blocks button:hover:not([aria-current="true"]){background:var(--paper)}
+  @media (max-width:960px){
+    .blocks{border-right:0; border-bottom:var(--b) solid var(--ink)}
+    .blocks ol{display:flex; overflow-x:auto}
+    .blocks button{border-bottom:0; border-right:2px solid var(--ink); white-space:nowrap; width:auto; padding:10px 12px}
+    .blocks h2{display:none}
+  }
+
+  /* stage */
+  .stage{min-width:0; padding:18px; display:flex; flex-direction:column; align-items:center; gap:10px}
+  .frame{
+    width:100%; max-width:620px; background:var(--paper); border:var(--b) solid var(--ink);
+    box-shadow:12px 12px 0 var(--ink); position:relative;
+  }
+  .frame svg{display:block; width:100%; height:auto; touch-action:manipulation}
+  .caption{width:100%; max-width:620px; display:flex; justify-content:space-between; gap:12px; font-size:13px; text-transform:uppercase; margin-top:8px}
+  .caption b{font-family:"Archivo Black"; font-weight:400; font-size:18px}
+  .paint{cursor:crosshair; transition:fill .12s}
+  .paint:hover{filter:brightness(1.08)}
+
+  /* tools */
+  .tools{border-left:var(--b) solid var(--ink)}
+  @media (max-width:960px){ .tools{border-left:0; border-top:var(--b) solid var(--ink); position:sticky; bottom:0; background:var(--concrete); z-index:5} .tools h2{display:none}}
+  .swatches{display:grid; grid-template-columns:repeat(4,1fr); border-bottom:var(--b) solid var(--ink)}
+  @media (max-width:960px){ .swatches{grid-template-columns:repeat(8,1fr)} }
+  .sw{all:unset; cursor:pointer; aspect-ratio:1; border-right:2px solid var(--ink); border-bottom:2px solid var(--ink); position:relative}
+  .sw[aria-pressed="true"]::after{
+    content:""; position:absolute; inset:22%; border:4px solid var(--ink); background:var(--paper); border-radius:0;
+    box-shadow:0 0 0 3px var(--paper);
+  }
+  .sw.concrete{background-image:radial-gradient(rgba(0,0,0,.25) 1px,transparent 1.5px); background-size:5px 5px}
+  .custom{display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:var(--b) solid var(--ink); font-size:13px; text-transform:uppercase; font-weight:700}
+  .custom input{width:44px; height:32px; border:3px solid var(--ink); padding:0; background:none; cursor:pointer}
+  .acts{display:grid; grid-template-columns:1fr 1fr 1fr}
+  .act{
+    all:unset; cursor:pointer; text-align:center; padding:14px 4px; font-weight:700; text-transform:uppercase; font-size:12px;
+    border-bottom:2px solid var(--ink); border-right:2px solid var(--ink);
+  }
+  .act:hover{background:var(--paper)}
+  .act:active{background:var(--ink); color:var(--paper)}
+  .act.big{grid-column:1/-1; background:var(--hot); color:var(--paper); font-family:"Archivo Black"; font-weight:400; font-size:18px; letter-spacing:.04em}
+  .act.big:hover{background:var(--ink)}
+  @media (max-width:960px){ .acts{grid-template-columns:repeat(4,1fr)} .act.big{grid-column:auto; font-size:14px} .act{padding:12px 4px; font-size:12px} .custom{display:none} }
+  .note{padding:14px; font-size:12px; line-height:1.45; text-transform:uppercase}
+  @media (max-width:960px){ .note{display:none} }
+  footer{border-top:var(--b) solid var(--ink); padding:14px 20px; font-size:12px; text-transform:uppercase; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px}
+  .soon{background:var(--ink); color:var(--concrete); padding:2px 8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Béton <span>Pop</span></h1>
+  <p class="tag">Brutalism was born grey. Tap any slab, balcony or fin and pour some colour into the concrete.</p>
+</header>
+
+<main>
+  <nav class="blocks" aria-label="Buildings">
+    <h2>BLOCKS</h2>
+    <ol id="blockList"></ol>
+  </nav>
+
+  <section class="stage">
+    <div class="frame" id="frame"></div>
+    <div class="caption"><span><b id="bName"></b></span><span id="bNote"></span></div>
+  </section>
+
+  <aside class="tools">
+    <h2>PAINT</h2>
+    <div class="swatches" id="swatches"></div>
+    <label class="custom">Your colour <input type="color" id="customColor" value="#7a3cff"></label>
+    <div class="acts">
+      <button class="act" id="undo">Undo</button>
+      <button class="act" id="random">Surprise</button>
+      <button class="act" id="reset">Grey again</button>
+      <button class="act big" id="download">Save PNG</button>
+    </div>
+    <p class="note">Tip: the speckled swatch is raw concrete. Use it as an eraser.<br><br>Your colours are kept in this browser.</p>
+  </aside>
+</main>
+
+<footer>
+  <span>Béton Pop · original drawings, no real buildings were harmed</span>
+  <span class="soon">Next: build your own block</span>
+</footer>
+
+<script>
+/* ============================================================
+   SHAPE KIT — small building parts. The future "constructor"
+   will reuse these same parts, so each one only knows how to
+   draw itself at a given position and size.
+   ============================================================ */
+const CONCRETE = "#c9c6bf";
+let uid = 0;
+const P = (tag, attrs) => {             // paintable part
+  const id = "p" + (uid++);
+  const a = Object.entries(attrs).map(([k,v]) => `${k}="${v}"`).join(" ");
+  return `<${tag} class="paint" data-id="${id}" ${a}/>`;
+};
+const rect  = (x,y,w,h,fill) => P("rect",{x,y,width:w,height:h,fill:fill||CONCRETE});
+const poly  = (pts,fill) => P("polygon",{points:pts.map(p=>p.join(",")).join(" "),fill:fill||CONCRETE});
+const circ  = (cx,cy,r,fill) => P("circle",{cx,cy,r,fill:fill||CONCRETE});
+const shade = (x,y,w,h,o=.28) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#000" opacity="${o}" pointer-events="none"/>`;
+const shadePoly = (pts,o=.28) => `<polygon points="${pts.map(p=>p.join(",")).join(" ")}" fill="#000" opacity="${o}" pointer-events="none"/>`;
+const hex = (cx,cy,r) => [0,1,2,3,4,5].map(i => { const a = Math.PI/180*(60*i-30); return [+(cx+r*Math.cos(a)).toFixed(1), +(cy+r*Math.sin(a)).toFixed(1)]; });
+const DARK = "#5b5853", GLASS = "#8f8c86", SKY = "#ecebe6";
+
+/* backdrop shared by all buildings: sky, sun, ground */
+const backdrop = () =>
+  rect(0,0,400,500,SKY) + circ(352,44,28,"#e2e0da") + rect(0,452,400,48,"#a9a59d");
+
+/* ============================================================
+   BUILDINGS — each is a function returning SVG parts.
+   Add a new one by adding an entry to this list.
+   ============================================================ */
+const BUILDINGS = [
+{
+  name:"The Hive", note:"Honeycomb balconies",
+  draw(){
+    let s = backdrop();
+    s += rect(80,414,240,38,DARK);                                 // open ground floor
+    s += rect(70,70,260,340) + shade(300,70,30,340,.18);          // slab
+    s += rect(60,58,280,16,"#b9b5ad");                             // roof lip
+    const r=25;
+    for(let row=0; row<8; row++){
+      for(let col=0; col<5; col++){
+        const cx = 98 + col*45 + (row%2 ? 22.5 : 0), cy = 102 + row*38;
+        if(cx>310) continue;
+        s += poly(hex(cx,cy,r));                                    // balcony cell
+        s += poly(hex(cx,cy,r*.58), DARK);                          // opening
+        s += shadePoly(hex(cx,cy+3,r*.58).map(p=>[p[0],Math.min(p[1],cy+r*.58)]),.12);
+      }
+    }
+    for(let i=0;i<6;i++){ s += rect(86+i*44,410,14,42); s += shade(96+i*44,410,4,42,.2); } // pilotis
+    s += rect(70,404,260,10,"#b9b5ad");
+    return s;
+  }
+},
+{
+  name:"Cantilever", note:"Boxes that refuse gravity",
+  draw(){
+    let s = backdrop();
+    s += rect(170,40,60,412) + shade(214,40,16,412,.2);            // core
+    const boxes = [[118,72,124],[170,122,150],[96,174,140],[160,228,150],[110,282,130],[180,336,120],[130,390,140]];
+    boxes.forEach(([x,y,w],i)=>{
+      s += rect(x,y,w,44);                                          // box
+      s += rect(x+10,y+12,w-20,18,GLASS);                           // window strip
+      for(let k=1;k<Math.floor((w-20)/26);k++) s += `<line x1="${x+10+k*26}" y1="${y+12}" x2="${x+10+k*26}" y2="${y+30}" stroke="#111" stroke-width="2" pointer-events="none"/>`;
+      s += shade(x,y+44,w,8,.22);                                   // shadow under box
+    });
+    s += rect(150,30,100,14,"#b9b5ad");
+    return s;
+  }
+},
+{
+  name:"The Rib", note:"Vertical fins, deep shadows",
+  draw(){
+    let s = backdrop();
+    s += rect(56,96,288,300) ;                                     // body
+    for(let i=0;i<11;i++){
+      const x = 64 + i*26;
+      s += rect(x+8,110,14,272,DARK);                               // recessed glass
+    }
+    for(let i=0;i<12;i++){
+      const x = 60 + i*26;
+      s += rect(x,104,10,284);                                      // fin
+      s += shade(x+7,104,3,284,.25);
+    }
+    s += rect(40,64,320,40) + shade(40,96,320,8,.25);              // heavy cornice
+    s += rect(52,40,120,24,"#b9b5ad");                             // roof box
+    s += rect(80,388,240,64);                                      // podium
+    s += rect(170,404,60,48,DARK);                                 // entrance
+    s += rect(96,404,56,24,GLASS) + rect(248,404,56,24,GLASS);
+    return s;
+  }
+},
+{
+  name:"Upside Down", note:"Inverted ziggurat",
+  draw(){
+    let s = backdrop();
+    const steps = [[176,48],[148,104],[120,160],[92,216],[64,272]];  // [x, width-half from centre]
+    let y = 340;
+    s += rect(180,y,40,112) + shade(208,y,12,112,.2);              // stem
+    s += rect(140,440,120,12,"#b9b5ad");
+    steps.forEach(([x],i)=>{
+      const yy = 300 - i*50, w = 400-2*x;
+      s += rect(x,yy,w,46);                                         // band
+      s += rect(x+12,yy+14,w-24,14,GLASS);                          // ribbon window
+      s += shade(x,yy+46,w,6,.25);
+    });
+    s += rect(54,52,292,20,"#b9b5ad");                             // roof
+    return s;
+  }
+},
+{
+  name:"Panel Block", note:"Loggias for everyone",
+  draw(){
+    let s = backdrop();
+    s += rect(40,60,320,392) + shade(330,60,30,392,.15);
+    for(let row=0; row<8; row++){
+      for(let col=0; col<5; col++){
+        const x = 52 + col*60, y = 72 + row*46;
+        s += rect(x,y,52,40);                                       // panel
+        s += rect(x+8,y+6,22,20,GLASS);                             // window
+        if(col%2===row%2){ s += rect(x+2,y+24,48,14); s += shade(x+2,y+38,48,4,.25); } // loggia
+      }
+    }
+    s += rect(30,46,340,16,"#b9b5ad");
+    s += rect(170,420,60,32,DARK);
+    return s;
+  }
+},
+{
+  name:"Mushroom", note:"A ring of zigzag rooms on one leg",
+  draw(){
+    let s = backdrop();
+    s += poly([[186,452],[214,452],[222,300],[250,262],[150,262],[178,300]]) + shadePoly([[204,452],[214,452],[222,300],[250,262],[228,262],[208,300]],.18); // leg
+    s += P("ellipse",{cx:200,cy:262,rx:118,ry:16,fill:CONCRETE});                          // disk
+    for(let t=0;t<4;t++){
+      const y = 222 - t*42, hw = 106 + t*30, n = 6 + t*2, w = 2*hw/n;
+      s += rect(200-hw,y,2*hw,34);                                                    // floor band
+      for(let k=0;k<n;k++){
+        const x = 200-hw+k*w;
+        s += rect(x+w*.2,y+8,w*.6,16,DARK);                                           // window
+        s += poly([[x,y],[x+w/2,y-8],[x+w,y]]);                                      // tooth
+        s += shade(x+w*.55,y+8,w*.25,16,.15);
+      }
+      s += shade(200-hw,y+34,2*hw,5,.22);
+    }
+    return s;
+  }
+},
+{
+  name:"The Wave", note:"A slab that bends, on legs",
+  draw(){
+    let s = backdrop();
+    const f = x => 26*Math.sin((x-30)/70);
+    const band = (y0,h,fill) => { const top=[],bot=[]; for(let x=30;x<=290;x+=10){ top.push([x,+(y0+f(x)).toFixed(1)]); bot.unshift([x,+(y0+h+f(x)).toFixed(1)]); } return poly(top.concat(bot),fill); };
+    for(let i=0;i<8;i++){ const y = 110 + i*30; s += band(y,18) + band(y+18,12,DARK); }
+    [50,115,180,245].forEach(x => { const t = 350+f(x+12)+18; s += rect(x,t,24,452-t) + shade(x+18,t,6,452-t,.2); });
+    s += rect(300,50,62,402) + rect(322,70,18,360,DARK) + shade(348,50,14,402,.2);       // service tower
+    s += rect(292,40,78,14,"#b9b5ad");
+    return s;
+  }
+},
+{
+  name:"The Crown", note:"A lattice hat on a heavy body",
+  draw(){
+    let s = backdrop();
+    s += rect(100,270,200,182);                                                        // base
+    for(let r=0;r<4;r++) for(let c=0;c<5;c++){ s += rect(108+c*39,278+r*42,33,36); s += rect(116+c*39,288+r*42,17,16,GLASS); }
+    s += rect(130,180,140,90) + rect(160,196,80,58,DARK) + rect(170,206,60,38,GLASS);  // middle box with frame
+    s += shade(250,180,20,90,.2);
+    const frame = (cx,cy,r,rot) => { const sq = (rr)=>[0,1,2,3].map(i=>{const a=Math.PI/2*i+rot;return [cx+rr*Math.cos(a),cy+rr*Math.sin(a)];}); const o=sq(r), n=sq(r*.72);
+      const d = "M"+o.map(p=>p.map(v=>v.toFixed(1)).join(",")).join("L")+"Z M"+n.map(p=>p.map(v=>v.toFixed(1)).join(",")).join("L")+"Z";
+      return P("path",{d,"fill-rule":"evenodd",fill:CONCRETE}); };
+    s += frame(200,112,80,Math.PI/4) + frame(200,112,62,0) + frame(130,150,34,Math.PI/4) + frame(270,150,34,Math.PI/4) + frame(200,112,30,Math.PI/4);
+    s += rect(194,20,12,22);
+    return s;
+  }
+},
+{
+  name:"Twin Shafts", note:"Vertical slabs and dark slots",
+  draw(){
+    let s = backdrop();
+    [[60,120,70],[140,60,90],[240,90,60],[310,150,40]].forEach(([x,y,w],i)=>{
+      s += rect(x,y,w,452-y);                                                          // shaft
+      s += shade(x+w-12,y,12,452-y,.16);
+      s += rect(x+w/2-4,y+20,8,452-y-60,DARK);                                         // slot
+      s += rect(x+6,y-14,14,14);                                                       // notch on top
+    });
+    s += rect(40,410,320,42) + rect(170,420,60,32,DARK);                                 // plinth & door
+    return s;
+  }
+},
+{
+  name:"Zigzag", note:"Balconies that stick out at angles",
+  draw(){
+    let s = backdrop();
+    s += rect(150,40,100,412) + shade(232,40,18,412,.18);
+    for(let i=0;i<9;i++) s += rect(170,54+i*44,24,20,GLASS) + rect(206,54+i*44,24,20,GLASS);
+    for(let i=0;i<5;i++){
+      const y = 70 + i*76;
+      s += poly([[150,y],[86,y+18],[86,y+58],[150,y+46]]) + poly([[140,y+12],[96,y+25],[96,y+40],[140,y+30]],DARK);  // left box
+      const y2 = y + 38;
+      if(y2<400) s += poly([[250,y2],[314,y2+18],[314,y2+58],[250,y2+46]]) + poly([[260,y2+12],[304,y2+25],[304,y2+40],[260,y2+30]],DARK);
+    }
+    return s;
+  }
+},
+{
+  name:"The Bridges", note:"Blocks stacked like a game of Jenga",
+  draw(){
+    let s = backdrop();
+    s += rect(110,136,40,316) + rect(260,136,40,316) + shade(140,136,10,316,.2) + shade(290,136,10,316,.2);   // cores
+    const blk = (x,y,w,h) => { let o = rect(x,y,w,h) + shade(x,y+h,w,6,.22); for(let k=0;k<Math.floor(h/24);k++) o += rect(x+8,y+8+k*24,w-16,10,DARK); return o; };
+    s += blk(50,80,300,56) + blk(80,170,120,50) + blk(200,220,150,56) + blk(40,280,150,50) + blk(220,330,110,44);
+    return s;
+  }
+},
+{
+  name:"Cinema Box", note:"A patterned box floating over glass",
+  draw(){
+    let s = backdrop();
+    s += rect(80,300,250,152,DARK);                                                    // lobby
+    for(let i=0;i<6;i++) s += rect(92+i*40,312,30,140,GLASS);                          // glass panes
+    s += rect(40,140,330,160) + shade(40,300,330,10,.3);                               // floating box
+    for(let r=0;r<6;r++) for(let c=0;c<9;c++) if((r+c)%3) s += rect(52+c*26 +(r%2?13:0),152+r*24,16,14);  // relief tiles
+    s += rect(300,140,70,160,"#b9b5ad") + rect(312,152,46,136,DARK);                   // glazed tower
+    s += rect(20,432,60,20) + rect(330,432,60,20);
+    return s;
+  }
+},
+{
+  name:"Corner Drum", note:"A glass cylinder on the corner",
+  draw(){
+    let s = backdrop();
+    s += rect(30,170,130,282) + rect(260,190,110,262);                                 // wings
+    for(let r=0;r<4;r++){ s += rect(44,190+r*62,100,34,GLASS); s += rect(272,206+r*60,86,30,GLASS); }
+    for(let i=0;i<4;i++){ const y = 140 + i*72;
+      s += rect(150,y,120,36) + rect(150,y+36,120,36,GLASS);                           // drum floors
+      s += P("ellipse",{cx:210,cy:y,rx:60,ry:10,fill:CONCRETE}); }
+    for(let x=165;x<270;x+=20) s += `<line x1="${x}" y1="140" x2="${x}" y2="428" stroke="#111" stroke-width="1.5" pointer-events="none" opacity=".5"/>`;
+    s += rect(150,428,120,24,DARK) + shade(240,140,30,312,.15);
+    return s;
+  }
+}
+
+];
+
+/* ============================================================
+   GAME
+   ============================================================ */
+const PALETTE = [CONCRETE,"#ff4b1f","#ffb000","#ffe14a","#2fd36b","#00a6a6","#1f6bff","#7a3cff",
+                 "#ff5fa2","#ff9e7a","#a8e6ff","#c9f26b","#8b2d1a","#0d3b66","#111111","#ffffff"];
+let current = PALETTE[1], idx = 0, history = [];
+const frame = document.getElementById("frame");
+
+function store(){ const m={}; frame.querySelectorAll(".paint").forEach(e=>m[e.dataset.id]=e.getAttribute("fill")); return m; }
+const KEY = i => "betonpop:" + i;
+
+function render(i){
+  idx = i; uid = 0; history = [];
+  const b = BUILDINGS[i];
+  frame.innerHTML =
+    `<svg id="art" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" role="img" aria-label="${b.name}">
+      <defs>
+        <filter id="grain" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7"/>
+          <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.4 1.1"/>
+        </filter>
+      </defs>
+      <g stroke="#111" stroke-width="2" stroke-linejoin="miter">${b.draw()}</g>
+      <rect width="400" height="500" filter="url(#grain)" opacity=".22" pointer-events="none"/>
+    </svg>`;
+  const saved = JSON.parse(localStorage.getItem(KEY(i)) || "null");
+  if(saved) frame.querySelectorAll(".paint").forEach(e=>{ if(saved[e.dataset.id]) e.setAttribute("fill",saved[e.dataset.id]); });
+  document.getElementById("bName").textContent = b.name;
+  document.getElementById("bNote").textContent = b.note;
+  document.querySelectorAll(".blocks button").forEach((el,k)=>el.setAttribute("aria-current", k===i));
+}
+
+frame.addEventListener("click", e=>{
+  const el = e.target.closest(".paint"); if(!el) return;
+  const before = el.getAttribute("fill"); if(before===current) return;
+  history.push([el,before]); el.setAttribute("fill",current);
+  localStorage.setItem(KEY(idx), JSON.stringify(store()));
+});
+
+/* UI wiring */
+const list = document.getElementById("blockList");
+BUILDINGS.forEach((b,i)=>{
+  const li=document.createElement("li");
+  li.innerHTML=`<button><span class="n">${String(i+1).padStart(2,"0")}</span>${b.name}</button>`;
+  li.firstChild.onclick=()=>render(i); list.appendChild(li);
+});
+const sw = document.getElementById("swatches");
+function pick(c){ current=c; sw.querySelectorAll(".sw").forEach(x=>x.setAttribute("aria-pressed", x.dataset.c===c)); }
+PALETTE.forEach(c=>{
+  const b=document.createElement("button"); b.className="sw"+(c===CONCRETE?" concrete":""); b.dataset.c=c;
+  b.style.backgroundColor=c; b.setAttribute("aria-label", c===CONCRETE?"Concrete (eraser)":"Colour "+c);
+  b.onclick=()=>pick(c); sw.appendChild(b);
+});
+document.getElementById("customColor").oninput=e=>pick(e.target.value);
+document.getElementById("undo").onclick=()=>{ const h=history.pop(); if(h){ h[0].setAttribute("fill",h[1]); localStorage.setItem(KEY(idx),JSON.stringify(store())); } };
+document.getElementById("reset").onclick=()=>{ localStorage.removeItem(KEY(idx)); render(idx); };
+document.getElementById("random").onclick=()=>{
+  const bright = PALETTE.slice(1,14);
+  frame.querySelectorAll(".paint").forEach(e=>{
+    const f=e.getAttribute("fill"); if(f===SKY||f==="#a9a59d") return;
+    history.push([e,f]); e.setAttribute("fill", Math.random()<.25 ? CONCRETE : bright[Math.floor(Math.random()*bright.length)]);
+  });
+  localStorage.setItem(KEY(idx),JSON.stringify(store()));
+};
+document.getElementById("download").onclick=()=>{
+  const svg = document.getElementById("art").cloneNode(true);
+  svg.querySelectorAll(".paint").forEach(e=>e.removeAttribute("class"));
+  svg.setAttribute("width",1600); svg.setAttribute("height",2000);
+  const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+  const img = new Image();
+  img.onload = ()=>{
+    const c=document.createElement("canvas"); c.width=1600; c.height=2000;
+    const x=c.getContext("2d"); x.drawImage(img,0,0);
+    x.fillStyle="#111"; x.font="bold 44px monospace"; x.fillText("BÉTON POP · "+BUILDINGS[idx].name.toUpperCase(), 40, 1960);
+    c.toBlob(b=>{ const a=document.createElement("a"); a.href=URL.createObjectURL(b);
+      a.download="beton-pop-"+BUILDINGS[idx].name.toLowerCase().replace(/\s+/g,"-")+".png"; a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),4000); });
+  };
+  img.src = src;
+};
+
+pick(PALETTE[1]);
+render(0);
+</script>
+</body>
+</html>
