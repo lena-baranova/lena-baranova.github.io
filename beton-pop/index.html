@@ -74,16 +74,27 @@
   /* tools */
   .tools{border-left:var(--b) solid var(--ink)}
   @media (max-width:960px){ .tools{border-left:0; border-top:var(--b) solid var(--ink); position:sticky; bottom:0; background:var(--concrete); z-index:5} .tools h2{display:none}}
-  .swatches{display:grid; grid-template-columns:repeat(4,1fr); border-bottom:var(--b) solid var(--ink)}
-  @media (max-width:960px){ .swatches{grid-template-columns:repeat(8,1fr)} }
-  .sw{all:unset; cursor:pointer; aspect-ratio:1; border-right:2px solid var(--ink); border-bottom:2px solid var(--ink); position:relative}
-  .sw[aria-pressed="true"]::after{
-    content:""; position:absolute; inset:22%; border:4px solid var(--ink); background:var(--paper); border-radius:0;
-    box-shadow:0 0 0 3px var(--paper);
+  .pal{border-bottom:var(--b) solid var(--ink)}
+  .lbl{font-size:11px; font-weight:700; text-transform:uppercase; padding:6px 10px 4px; letter-spacing:.08em; display:flex; justify-content:space-between}
+  .row{display:grid; border-top:2px solid var(--ink); border-left:0}
+  .hues{grid-template-columns:repeat(7,1fr)} .tones{grid-template-columns:repeat(9,1fr)} .recent{grid-template-columns:repeat(8,1fr); min-height:20px}
+  .mood{grid-template-columns:repeat(4,1fr)}
+  .mood button{all:unset; cursor:pointer; text-align:center; font-size:11px; font-weight:700; text-transform:uppercase; padding:9px 2px; border-right:2px solid var(--ink)}
+  .mood button[aria-pressed="true"]{background:var(--ink); color:var(--paper)}
+  .mood button.eraser{background-color:#c9c6bf; background-image:radial-gradient(rgba(0,0,0,.3) 1px,transparent 1.5px); background-size:5px 5px}
+  .mood button.eraser[aria-pressed="true"]{outline:4px solid var(--hot); outline-offset:-6px; color:var(--ink); background-color:#c9c6bf}
+  .now{display:flex; align-items:center; gap:10px; padding:8px 10px; border-top:2px solid var(--ink)}
+  .now i{width:46px; height:28px; border:3px solid var(--ink); display:block}
+  .now span{font-weight:700; font-size:13px; text-transform:uppercase}
+  .now label{margin-left:auto; font-size:11px; font-weight:700; text-transform:uppercase; display:flex; align-items:center; gap:6px; cursor:pointer}
+  .now input{width:34px; height:26px; border:3px solid var(--ink); padding:0; background:none; cursor:pointer}
+  .tones .sw, .recent .sw{aspect-ratio:auto; height:30px}
+  @media (max-width:960px){
+    .hues{grid-template-columns:repeat(14,1fr)} .hues .sw{aspect-ratio:auto; height:26px}
+    .lbl{display:none} .tones .sw{height:28px} .recent{display:none} .now{padding:4px 10px} .now i{height:22px} .mood button{padding:7px 2px}
   }
-  .sw.concrete{background-image:radial-gradient(rgba(0,0,0,.25) 1px,transparent 1.5px); background-size:5px 5px}
-  .custom{display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:var(--b) solid var(--ink); font-size:13px; text-transform:uppercase; font-weight:700}
-  .custom input{width:44px; height:32px; border:3px solid var(--ink); padding:0; background:none; cursor:pointer}
+  .sw{all:unset; cursor:pointer; aspect-ratio:1; border-right:2px solid var(--ink); border-bottom:2px solid var(--ink); position:relative}
+  .sw[aria-pressed="true"]::after{content:""; position:absolute; inset:24%; border:3px solid var(--ink); background:var(--paper); box-shadow:0 0 0 2px var(--paper)}
   .acts{display:grid; grid-template-columns:1fr 1fr 1fr}
   .act{
     all:unset; cursor:pointer; text-align:center; padding:14px 4px; font-weight:700; text-transform:uppercase; font-size:12px;
@@ -119,15 +130,20 @@
 
   <aside class="tools">
     <h2>PAINT</h2>
-    <div class="swatches" id="swatches"></div>
-    <label class="custom">Your colour <input type="color" id="customColor" value="#7a3cff"></label>
+    <div class="pal">
+      <div class="lbl">1 · Colour</div><div class="row hues" id="hues"></div>
+      <div class="lbl">2 · Tone <span>light → dark</span></div><div class="row tones" id="tones"></div>
+      <div class="row mood" id="mood"><button data-m="0">Vivid</button><button data-m="1">Soft</button><button data-m="2">Dusty</button><button class="eraser" id="eraser" aria-label="Concrete eraser">Béton</button></div>
+      <div class="lbl">Recent</div><div class="row recent" id="recent"></div>
+      <div class="now"><i id="nowSw"></i><span id="nowHex"></span><label>Any <input type="color" id="customColor" value="#7a3cff"></label></div>
+    </div>
     <div class="acts">
       <button class="act" id="undo">Undo</button>
       <button class="act" id="random">Surprise</button>
       <button class="act" id="reset">Grey again</button>
       <button class="act big" id="download">Save PNG</button>
     </div>
-    <p class="note">Tip: the speckled swatch is raw concrete. Use it as an eraser.<br><br>Your colours are kept in this browser.</p>
+    <p class="note">Pick a colour, then its tone. Vivid, Soft and Dusty change how loud it is. Béton is raw concrete: use it as an eraser.<br><br>Your colours are kept in this browser.</p>
   </aside>
 </main>
 
@@ -440,9 +456,7 @@ const BUILDINGS = [
 /* ============================================================
    GAME
    ============================================================ */
-const PALETTE = [CONCRETE,"#ff4b1f","#ffb000","#ffe14a","#2fd36b","#00a6a6","#1f6bff","#7a3cff",
-                 "#ff5fa2","#ff9e7a","#a8e6ff","#c9f26b","#8b2d1a","#0d3b66","#111111","#ffffff"];
-let current = PALETTE[1], idx = 0, history = [];
+let current = "#ff4b1f", idx = 0, history = [];
 const frame = document.getElementById("frame");
 
 function store(){ const m={}; frame.querySelectorAll(".paint").forEach(e=>m[e.dataset.id]=e.getAttribute("fill")); return m; }
@@ -475,7 +489,7 @@ function render(i){
 frame.addEventListener("click", e=>{
   const el = e.target.closest(".paint"); if(!el) return;
   const before = el.getAttribute("fill"); if(before===current) return;
-  history.push([el,before]); el.setAttribute("fill",current);
+  history.push([el,before]); el.setAttribute("fill",current); if(!recent.includes(current)){ remember(current); drawPalette(); }
   localStorage.setItem(KEY(idx), JSON.stringify(store()));
 });
 
@@ -486,21 +500,41 @@ BUILDINGS.forEach((b,i)=>{
   li.innerHTML=`<button><span class="n">${String(i+1).padStart(2,"0")}</span>${b.name}</button>`;
   li.firstChild.onclick=()=>render(i); list.appendChild(li);
 });
-const sw = document.getElementById("swatches");
-function pick(c){ current=c; sw.querySelectorAll(".sw").forEach(x=>x.setAttribute("aria-pressed", x.dataset.c===c)); }
-PALETTE.forEach(c=>{
-  const b=document.createElement("button"); b.className="sw"+(c===CONCRETE?" concrete":""); b.dataset.c=c;
-  b.style.backgroundColor=c; b.setAttribute("aria-label", c===CONCRETE?"Concrete (eraser)":"Colour "+c);
-  b.onclick=()=>pick(c); sw.appendChild(b);
-});
-document.getElementById("customColor").oninput=e=>pick(e.target.value);
+/* palette: pick a colour family, then its tone, then the mood */
+const HUES = [0,14,28,42,54,72,105,145,172,192,212,240,272,318];
+const TONES = [92,82,72,62,52,42,32,22,12];
+const MOODS = [[92,1],[58,.9],[26,.8]];
+let hue = 0, tone = 4, mood = 0, recent = [];
+const hsl2hex = (h,s,l) => { s/=100; l/=100; const k=n=>(n+h/30)%12, a=s*Math.min(l,1-l), f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));
+  return "#"+[f(0),f(8),f(4)].map(v=>Math.round(v*255).toString(16).padStart(2,"0")).join(""); };
+const colourOf = (h,t,m) => h<0 ? hsl2hex(0,0,TONES[t]) : hsl2hex(HUES[h], MOODS[m][0], TONES[t]);
+const $ = id => document.getElementById(id);
+function swatch(c, on, label){ const b=document.createElement("button"); b.className="sw"; b.style.backgroundColor=c; b.setAttribute("aria-label",label||c); b.onclick=on; return b; }
+function drawPalette(){
+  $("hues").innerHTML=""; $("tones").innerHTML="";
+  [...HUES.map((_,i)=>i).slice(0,13), -1].forEach(h=>{
+    const b = swatch(colourOf(h,4,mood), ()=>{ hue=h; usePalette(); }, h<0?"Greys":"Colour family "+(h+1));
+    b.setAttribute("aria-pressed", h===hue && current===colourOf(hue,tone,mood)); $("hues").appendChild(b);
+  });
+  TONES.forEach((_,t)=>{ const b = swatch(colourOf(hue,t,mood), ()=>{ tone=t; usePalette(); }, "Tone "+(t+1));
+    b.setAttribute("aria-pressed", t===tone && current===colourOf(hue,tone,mood)); $("tones").appendChild(b); });
+  document.querySelectorAll("#mood [data-m]").forEach(b=>b.setAttribute("aria-pressed", +b.dataset.m===mood));
+  $("eraser").setAttribute("aria-pressed", current===CONCRETE);
+  $("recent").innerHTML=""; recent.forEach(c=>$("recent").appendChild(swatch(c,()=>pick(c))));
+  $("nowSw").style.background=current; $("nowHex").textContent = current===CONCRETE ? "raw concrete" : current;
+}
+function pick(c){ current=c; drawPalette(); }
+function usePalette(){ pick(colourOf(hue,tone,mood)); }
+function remember(c){ if(c===CONCRETE) return; recent = [c, ...recent.filter(x=>x!==c)].slice(0,8); }
+document.querySelectorAll("#mood [data-m]").forEach(b=>b.onclick=()=>{ mood=+b.dataset.m; usePalette(); });
+$("eraser").onclick=()=>pick(CONCRETE);
+$("customColor").oninput=e=>pick(e.target.value);
 document.getElementById("undo").onclick=()=>{ const h=history.pop(); if(h){ h[0].setAttribute("fill",h[1]); localStorage.setItem(KEY(idx),JSON.stringify(store())); } };
 document.getElementById("reset").onclick=()=>{ localStorage.removeItem(KEY(idx)); render(idx); };
 document.getElementById("random").onclick=()=>{
-  const bright = PALETTE.slice(1,14);
   frame.querySelectorAll(".paint").forEach(e=>{
     const f=e.getAttribute("fill"); if(e.dataset.bg) return;
-    history.push([e,f]); e.setAttribute("fill", Math.random()<.25 ? CONCRETE : bright[Math.floor(Math.random()*bright.length)]);
+    history.push([e,f]); e.setAttribute("fill", Math.random()<.22 ? CONCRETE : colourOf(Math.floor(Math.random()*13), 1+Math.floor(Math.random()*7), mood));
   });
   localStorage.setItem(KEY(idx),JSON.stringify(store()));
 };
@@ -521,7 +555,7 @@ document.getElementById("download").onclick=()=>{
   img.src = src;
 };
 
-pick(PALETTE[1]);
+usePalette();
 render(0);
 </script>
 </body>
